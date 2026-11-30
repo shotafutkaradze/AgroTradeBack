@@ -7,7 +7,7 @@ namespace AgroTrade.Application.Services;
 
 public interface IActivityLogService
 {
-    Task<IReadOnlyList<ActivityLogDto>> GetImportantAsync(int take, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ActivityLogDto>> GetImportantAsync(int take, CancellationToken cancellationToken, int skip = 0, DateTimeOffset? from = null, DateTimeOffset? before = null);
     Task AddAsync(ActivityLogEntry entry, CancellationToken cancellationToken);
 }
 
@@ -25,13 +25,26 @@ public record ActivityLogEntry(
 
 public class ActivityLogService(IAgroTradeDbContext dbContext) : IActivityLogService
 {
-    public async Task<IReadOnlyList<ActivityLogDto>> GetImportantAsync(int take, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ActivityLogDto>> GetImportantAsync(int take, CancellationToken cancellationToken, int skip = 0, DateTimeOffset? from = null, DateTimeOffset? before = null)
     {
         take = Math.Clamp(take, 1, 200);
 
-        return await dbContext.ActivityLogs
+        var query = dbContext.ActivityLogs.AsNoTracking();
+
+        if (from is { } start)
+        {
+            query = query.Where(log => log.CreatedAt >= start);
+        }
+
+        if (before is { } end)
+        {
+            query = query.Where(log => log.CreatedAt < end);
+        }
+
+        return await query
             .OrderByDescending(log => log.CreatedAt)
             .ThenByDescending(log => log.Id)
+            .Skip(skip)
             .Take(take)
             .Select(log => new ActivityLogDto(
                 log.Id,

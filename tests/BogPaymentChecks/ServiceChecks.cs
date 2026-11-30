@@ -154,7 +154,7 @@ static class ServiceChecks
     sealed class Logs : IActivityLogService
     {
         public Task AddAsync(ActivityLogEntry entry, CancellationToken ct) => Task.CompletedTask;
-        public Task<IReadOnlyList<ActivityLogDto>> GetImportantAsync(int take, CancellationToken ct) => throw new NotSupportedException();
+        public Task<IReadOnlyList<ActivityLogDto>> GetImportantAsync(int take, CancellationToken ct, int skip = 0, DateTimeOffset? from = null, DateTimeOffset? before = null) => throw new NotSupportedException();
     }
 }
 

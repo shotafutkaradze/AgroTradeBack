@@ -8,7 +8,7 @@ namespace AgroTrade.Application.Services;
 
 public interface IProductService
 {
-    Task<IReadOnlyList<ProductDto>> GetAsync(string? search, bool includeHidden, CancellationToken cancellationToken);
+    Task<IReadOnlyList<ProductDto>> GetAsync(string? search, bool includeHidden, CancellationToken cancellationToken, int? take = null, bool offersOnly = false);
     Task<ProductDto?> GetByIdAsync(int id, CancellationToken cancellationToken);
     Task<ProductDto> CreateAsync(CreateProductRequest request, CancellationToken cancellationToken);
     Task<ProductDto?> UpdateAsync(int id, CreateProductRequest request, CancellationToken cancellationToken);
@@ -17,7 +17,7 @@ public interface IProductService
 
 public class ProductService(IAgroTradeDbContext dbContext) : IProductService
 {
-    public async Task<IReadOnlyList<ProductDto>> GetAsync(string? search, bool includeHidden, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<ProductDto>> GetAsync(string? search, bool includeHidden, CancellationToken cancellationToken, int? take = null, bool offersOnly = false)
     {
         IQueryable<Product> query = dbContext.Products.AsNoTracking()
             .Include(product => product.Brand)
@@ -38,10 +38,25 @@ public class ProductService(IAgroTradeDbContext dbContext) : IProductService
                 (product.CategoryNames != null && product.CategoryNames.ToLower().Contains(normalizedSearch)));
         }
 
-        var products = await query
-            .OrderByDescending(product => product.UpdatedAt)
-            .ThenBy(product => product.Name)
-            .ToListAsync(cancellationToken);
+        if (offersOnly)
+        {
+            query = query.Where(product => product.RegularPrice > product.SalePrice &&
+                product.SalePrice > 0 && (product.Price ?? product.RegularPrice) > 0 &&
+                (product.Price ?? product.RegularPrice) < product.RegularPrice);
+        }
+
+        var ordered = offersOnly
+            ? query.OrderByDescending(product => (product.RegularPrice - (product.Price ?? product.RegularPrice)) / product.RegularPrice)
+                .ThenByDescending(product => product.UpdatedAt)
+            : query.OrderByDescending(product => product.UpdatedAt);
+
+        query = ordered.ThenBy(product => product.Name).ThenBy(product => product.Id);
+        if (take is int limit)
+        {
+            query = query.Take(Math.Clamp(limit, 1, 100));
+        }
+
+        var products = await query.ToListAsync(cancellationToken);
 
         return products.Select(ToDto).ToList();
     }
