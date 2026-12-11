@@ -7,7 +7,7 @@ This implementation uses the current Payment Manager API. No BOG card method or 
 Set these **backend environment variables** through the hosting provider, IIS application environment, container configuration, or a secrets store. ASP.NET Core does not automatically load a `.env` file.
 
 ```text
-BogInstallment__ClientId=<Payment Manager client_id>
+BogInstallment__ClientId=10002550
 BogInstallment__SecretKey=<Payment Manager client_secret>
 BogInstallment__CallbackUrl=https://<public-backend-host>/api/bog-pay/callback
 BogInstallment__FrontendReturnUrl=https://fixtop.ge/
@@ -22,13 +22,13 @@ BogInstallment__Currency=GEL
 BogInstallment__Locale=ka
 ```
 
-BOG credentials are blank in both appsettings files. `appsettings.Development.json` is ignored by Git; its legacy BOG settings were updated locally too. Keep the secret in backend environment variables. Existing credentials from the deprecated API are not assumed to work.
+The installment client ID `10002550` is already set in `appsettings.json`. Set `BogInstallment__SecretKey` to the Payment Manager secret issued for that client ID. The separate online payments code `10001019` belongs to the card payment integration.
 
 Set these **Vue build variables** in `agrotrade-front/.env.local` or the frontend build environment:
 
 ```text
 VITE_API_URL=https://<public-backend-host>
-VITE_BOG_CLIENT_ID=<the same client_id as the backend>
+VITE_BOG_CLIENT_ID=10002550
 ```
 
 These values are public. Never put client_secret or a bank access token in a `VITE_*` variable. Rebuild Vue after changing build variables. Allow the frontend origin in the backend CORS policy; production currently includes fixtop.ge and www.fixtop.ge. Local development origins must be allowed explicitly for local browser testing.

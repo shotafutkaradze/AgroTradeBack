@@ -100,7 +100,11 @@ static class ServiceChecks
         var service = new PaymentService(db, null!, null!, null!, emails, logs, NullLogger<PaymentService>.Instance,
             Options.Create(settings), Options.Create(new BogInstallmentOptions()));
         var start = new LibertyPayPaymentStartRequest(null, orderDto.PaymentAccessToken);
-        await service.StartLibertyPaymentAsync(order.Id, start, default);
+        var checkout = await service.StartLibertyPaymentAsync(order.Id, start, default);
+        var encodedCallbackField = new Uri(checkout!.PaymentUrl).Query[1..].Split('&')
+            .Single(field => field.StartsWith("callbackurl=", StringComparison.Ordinal));
+        Check(Uri.UnescapeDataString(encodedCallbackField) == "callbackurl=https://api.example/api/liberty-pay/callback?",
+            "Liberty checkout must send a callback URL ending in '?'");
         await service.StartLibertyPaymentAsync(order.Id, start, default);
         Check(((MemorySet<Payment>)db.Payments).Rows.Count == 1, "Repeated Liberty start created duplicate payment");
         await service.HandleLibertyApproveAsync(order.OrderNumber, "forged", default);

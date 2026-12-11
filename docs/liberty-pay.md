@@ -15,10 +15,10 @@ Liberty uses the existing PAY.ge form POST integration, not the BOG API.
 
 ## Deployment configuration
 
-The checked local appsettings currently use TestMode=1 and localhost URLs. Production must supply:
+Local development uses the ignored `src/AgroTrade.Api/appsettings.Development.json` file. For the FIXTOPGE1 rollout, set these environment variables on the deployed backend:
 
 ```text
-LibertyPay__Merchant=<merchant supplied by Liberty>
+LibertyPay__Merchant=FIXTOPGE1
 LibertyPay__Key=<secret supplied by Liberty; backend only>
 LibertyPay__PublicApiBaseUrl=https://api.fixtop.ge
 LibertyPay__FrontendReturnUrl=https://fixtop.ge/
@@ -29,10 +29,10 @@ Public URLs above assume the deployed backend remains api.fixtop.ge. Start with 
 
 Verify the merchant's registered PAY URLs with the bank:
 
-- Callback: `https://api.fixtop.ge/api/liberty-pay/callback`
-- Approve: `https://api.fixtop.ge/api/liberty-pay/approve`
-- Decline: `https://api.fixtop.ge/api/liberty-pay/decline`
-- Cancel: `https://api.fixtop.ge/api/liberty-pay/cancel`
+- `callbackurl` — `https://api.fixtop.ge/api/liberty-pay/callback?`
+- `successurl` — `https://api.fixtop.ge/api/liberty-pay/approve`
+- `errorurl` — `https://api.fixtop.ge/api/liberty-pay/decline`
+- `cancelurl` — `https://api.fixtop.ge/api/liberty-pay/cancel`
 
 The callback is server-to-server and must be publicly accessible. Bank callbacks cannot reach localhost. Existing payment form URL parameters are preserved; merchant-side registration must agree with the deployed endpoints.
 

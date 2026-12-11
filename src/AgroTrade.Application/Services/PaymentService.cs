@@ -926,7 +926,7 @@ public class PaymentService(
             values["successurl"] = $"{publicApiBaseUrl}/api/liberty-pay/approve?";
             values["errorurl"] = $"{publicApiBaseUrl}/api/liberty-pay/decline?";
             values["cancelurl"] = $"{publicApiBaseUrl}/api/liberty-pay/cancel?";
-            values["callbackurl"] = $"{publicApiBaseUrl}/api/liberty-pay/callback";
+            values["callbackurl"] = $"{publicApiBaseUrl}/api/liberty-pay/callback?";
         }
 
         var separator = libertyPayOptions.PayUrl.Contains('?') ? '&' : '?';
