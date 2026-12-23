@@ -550,6 +550,8 @@ namespace AgroTrade.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
 
+                    b.Property<string>("VideoUrl").HasColumnType("text");
+
                     b.Property<string>("SpecificationsJson")
                         .HasColumnType("text");
 

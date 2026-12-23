@@ -81,7 +81,7 @@ public class ProductService(IAgroTradeDbContext dbContext) : IProductService
         {
             Name = request.Name.Trim(),
             Slug = string.IsNullOrWhiteSpace(request.Slug) ? ToSlug(request.Name) : ToSlug(request.Slug),
-            Sku = string.IsNullOrWhiteSpace(request.Sku) ? null : request.Sku.Trim(),
+            Sku = ResolveSku(request),
             Price = request.Price,
             RegularPrice = request.RegularPrice,
             SalePrice = request.SalePrice,
@@ -90,6 +90,7 @@ public class ProductService(IAgroTradeDbContext dbContext) : IProductService
             Description = request.Description,
             ShortDescription = request.ShortDescription,
             ImageUrl = request.ImageUrl,
+            VideoUrl = request.VideoUrl,
             BrandId = request.BrandId,
             CategoryId = request.CategoryId,
             CategoryNames = request.CategoryNames,
@@ -116,7 +117,7 @@ public class ProductService(IAgroTradeDbContext dbContext) : IProductService
 
         product.Name = request.Name.Trim();
         product.Slug = string.IsNullOrWhiteSpace(request.Slug) ? ToSlug(request.Name) : ToSlug(request.Slug);
-        product.Sku = string.IsNullOrWhiteSpace(request.Sku) ? null : request.Sku.Trim();
+        product.Sku = ResolveSku(request);
         product.Price = request.Price;
         product.RegularPrice = request.RegularPrice;
         product.SalePrice = request.SalePrice;
@@ -125,6 +126,7 @@ public class ProductService(IAgroTradeDbContext dbContext) : IProductService
         product.Description = request.Description;
         product.ShortDescription = request.ShortDescription;
         product.ImageUrl = request.ImageUrl;
+        product.VideoUrl = request.VideoUrl;
         product.BrandId = request.BrandId;
         product.CategoryId = request.CategoryId;
         product.CategoryNames = request.CategoryNames;
@@ -149,8 +151,41 @@ public class ProductService(IAgroTradeDbContext dbContext) : IProductService
         return await GetByIdAsync(product.Id, cancellationToken) ?? ToDto(product);
     }
 
+    private static string? ResolveSku(CreateProductRequest request)
+    {
+        var sku = request.Sku?.Trim();
+        if (string.IsNullOrEmpty(sku) && !string.IsNullOrWhiteSpace(request.SpecificationsJson))
+        {
+            try
+            {
+                using var specs = System.Text.Json.JsonDocument.Parse(request.SpecificationsJson);
+                var rows = specs.RootElement;
+                if (rows.ValueKind == System.Text.Json.JsonValueKind.Array && rows.GetArrayLength() > 0)
+                {
+                    var last = rows[rows.GetArrayLength() - 1];
+                    if (last.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                        last.TryGetProperty("value", out var value) && value.ValueKind == System.Text.Json.JsonValueKind.String)
+                        sku = value.GetString()?.Trim();
+                }
+            }
+            catch (System.Text.Json.JsonException)
+            {
+                throw new ArgumentException("Invalid product specifications.");
+            }
+        }
+        if (sku?.Length > 200) throw new ArgumentException("SKU cannot exceed 200 characters.");
+        return string.IsNullOrEmpty(sku) ? null : sku;
+    }
+
     private static void Validate(CreateProductRequest request)
     {
+        if (!string.IsNullOrWhiteSpace(request.VideoUrl) &&
+            (!Uri.TryCreate(request.VideoUrl, UriKind.Absolute, out var video) ||
+             video.Scheme != Uri.UriSchemeHttps || !video.IsDefaultPort || video.UserInfo.Length != 0 ||
+             video.Host is not ("youtube.com" or "www.youtube.com" or "m.youtube.com" or "youtu.be" or
+                 "facebook.com" or "www.facebook.com" or "m.facebook.com" or "fb.watch")))
+            throw new ArgumentException("Use a YouTube or Facebook HTTPS video link.");
+
         if (string.IsNullOrWhiteSpace(request.Name))
         {
             throw new ArgumentException("Product name is required.");
@@ -197,6 +232,7 @@ public class ProductService(IAgroTradeDbContext dbContext) : IProductService
             product.SpecificationsJson,
             product.IsHidden,
             product.CreatedAt,
-            product.UpdatedAt);
+            product.UpdatedAt,
+            product.VideoUrl);
     }
 }

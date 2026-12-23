@@ -108,7 +108,7 @@ public class ProductsController(
             ParseInt(request.BrandId),
             request.CategoryNames,
             request.CategoryId,
-            request.SpecificationsJson);
+            request.SpecificationsJson, request.VideoUrl);
     }
 
     private static decimal? ParseDecimal(string? value)
@@ -151,16 +151,20 @@ public class ProductsController(
             imageUrls.Add(await SaveProductImageAsync(request.Image, cancellationToken));
         }
 
-        foreach (var image in request.Images.Take(Math.Max(0, 3 - imageUrls.Count)))
+        foreach (var image in request.Images.Take(Math.Max(0, 5 - imageUrls.Count)))
         {
             imageUrls.Add(await SaveProductImageAsync(image, cancellationToken));
         }
+
+        var order = request.ImageOrder;
+        if (order.Length == imageUrls.Count && order.Order().SequenceEqual(Enumerable.Range(0, imageUrls.Count)))
+            imageUrls = order.Select(index => imageUrls[index]).ToList();
 
         var normalizedUrls = imageUrls
             .Where(url => !string.IsNullOrWhiteSpace(url))
             .Select(url => url.Trim())
             .Distinct(StringComparer.OrdinalIgnoreCase)
-            .Take(3)
+            .Take(5)
             .ToList();
 
         return normalizedUrls.Count == 0 ? null : string.Join("|", normalizedUrls);
@@ -208,7 +212,9 @@ public class CreateProductFormRequest
     public string? StockQuantity { get; set; }
     public string? Description { get; set; }
     public string? ShortDescription { get; set; }
+    public string? VideoUrl { get; set; }
     public string? ImageUrl { get; set; }
+    public int[] ImageOrder { get; set; } = [];
     public string? ImageUrlsJson { get; set; }
     public string? BrandId { get; set; }
     public string? CategoryNames { get; set; }

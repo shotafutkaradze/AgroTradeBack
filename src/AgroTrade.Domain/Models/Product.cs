@@ -16,6 +16,7 @@ public class Product
     public int? StockQuantity { get; set; }
     public string? Description { get; set; }
     public string? ShortDescription { get; set; }
+    public string? VideoUrl { get; set; }
     public string? ImageUrl { get; set; }
     public int? BrandId { get; set; }
     public Brand? Brand { get; set; }

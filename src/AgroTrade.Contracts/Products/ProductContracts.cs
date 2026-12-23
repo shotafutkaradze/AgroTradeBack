@@ -15,7 +15,8 @@ public record CreateProductRequest(
     int? BrandId,
     string? CategoryNames,
     int? CategoryId,
-    string? SpecificationsJson);
+    string? SpecificationsJson,
+    string? VideoUrl = null);
 
 public record ProductCategoryDto(int Id, string Name, int? ParentId);
 public record ProductBrandDto(int Id, string Name);
@@ -42,6 +43,7 @@ public record ProductDto(
     string? SpecificationsJson,
     bool IsHidden,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt);
+    DateTimeOffset UpdatedAt,
+    string? VideoUrl = null);
 
 public record UpdateProductVisibilityRequest(bool IsHidden);
