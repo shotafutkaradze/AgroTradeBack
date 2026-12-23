@@ -16,14 +16,15 @@ public class ProductsController(
     UploadStorage uploadStorage) : ControllerBase
 {
     [HttpGet]
-    public async Task<IActionResult> Get([FromQuery] string? search, [FromQuery] bool includeHidden, [FromQuery] int? take, [FromQuery] bool offersOnly, [FromServices] IAuthorizationService authorization, CancellationToken cancellationToken)
+    public async Task<IActionResult> Get([FromQuery] string? search, [FromQuery] bool includeHidden, [FromQuery] int? take, [FromQuery] bool offersOnly, [FromServices] IAuthorizationService authorization, CancellationToken cancellationToken, [FromQuery] bool mixCategories = false)
     {
         if (includeHidden && !(await authorization.AuthorizeAsync(User, AuthorizationPolicies.AdminOrManager)).Succeeded)
         {
             return User.Identity?.IsAuthenticated == true ? Forbid() : Challenge();
         }
 
-        return Ok(await productService.GetAsync(search, includeHidden, cancellationToken, take, offersOnly));
+        if (mixCategories) Response.Headers.CacheControl = "no-store";
+        return Ok(await productService.GetAsync(search, includeHidden, cancellationToken, take, offersOnly, mixCategories));
     }
 
     [HttpGet("{id:int}")]

@@ -8,7 +8,7 @@ namespace AgroTrade.Application.Services;
 
 public interface IProductService
 {
-    Task<IReadOnlyList<ProductDto>> GetAsync(string? search, bool includeHidden, CancellationToken cancellationToken, int? take = null, bool offersOnly = false);
+    Task<IReadOnlyList<ProductDto>> GetAsync(string? search, bool includeHidden, CancellationToken cancellationToken, int? take = null, bool offersOnly = false, bool mixCategories = false);
     Task<ProductDto?> GetByIdAsync(int id, CancellationToken cancellationToken);
     Task<ProductDto> CreateAsync(CreateProductRequest request, CancellationToken cancellationToken);
     Task<ProductDto?> UpdateAsync(int id, CreateProductRequest request, CancellationToken cancellationToken);
@@ -17,7 +17,7 @@ public interface IProductService
 
 public class ProductService(IAgroTradeDbContext dbContext) : IProductService
 {
-    public async Task<IReadOnlyList<ProductDto>> GetAsync(string? search, bool includeHidden, CancellationToken cancellationToken, int? take = null, bool offersOnly = false)
+    public async Task<IReadOnlyList<ProductDto>> GetAsync(string? search, bool includeHidden, CancellationToken cancellationToken, int? take = null, bool offersOnly = false, bool mixCategories = false)
     {
         IQueryable<Product> query = dbContext.Products.AsNoTracking()
             .Include(product => product.Brand)
@@ -43,6 +43,30 @@ public class ProductService(IAgroTradeDbContext dbContext) : IProductService
             query = query.Where(product => product.RegularPrice > product.SalePrice &&
                 product.SalePrice > 0 && (product.Price ?? product.RegularPrice) > 0 &&
                 (product.Price ?? product.RegularPrice) < product.RegularPrice);
+        }
+
+        if (mixCategories && !offersOnly)
+        {
+            // Shuffle lightweight IDs, then fetch full details only for the selected cards.
+            var candidates = await query.Select(p => new { p.Id, p.CategoryId, p.CategoryNames })
+                .ToArrayAsync(cancellationToken);
+            Random.Shared.Shuffle(candidates);
+            var groups = candidates.GroupBy(p => p.CategoryId?.ToString() ?? "name:" + p.CategoryNames)
+                .Select(group => new Queue<int>(group.Select(p => p.Id))).ToArray();
+            Random.Shared.Shuffle(groups);
+            var ids = new List<int>();
+            var count = Math.Min(candidates.Length, Math.Clamp(take ?? 8, 1, 100));
+            while (ids.Count < count)
+            {
+                foreach (var group in groups)
+                {
+                    if (group.TryDequeue(out var id)) ids.Add(id);
+                    if (ids.Count == count) break;
+                }
+            }
+            if (ids.Count == 0) return [];
+            var cards = await query.Where(p => ids.Contains(p.Id)).ToDictionaryAsync(p => p.Id, cancellationToken);
+            return ids.Where(cards.ContainsKey).Select(id => ToDto(cards[id])).ToList();
         }
 
         var ordered = offersOnly

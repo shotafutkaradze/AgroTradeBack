@@ -80,5 +80,22 @@ try
         (await db.Categories.SingleAsync()).ImageUrl != null || (await db.OrderItems.SingleAsync()).ProductImageUrl != null)
         throw new Exception("Unexpected remaining links");
     Console.WriteLine("Media checks passed");
+    var catalog = new AgroTrade.Application.Services.ProductService(db);
+    db.Products.AddRange(Enumerable.Range(1, 12).Select(n => new Product
+    {
+        Name = $"card-{n}", Slug = $"card-{n}", CategoryNames = $"group-{n % 4}"
+    }));
+    await db.SaveChangesAsync();
+    var selections = new HashSet<string>();
+    for (var attempt = 0; attempt < 10; attempt++)
+    {
+        var cards = await catalog.GetAsync(null, false, default, 8, mixCategories: true);
+        if (cards.Select(p => p.Id).Distinct().Count() != 8 || cards.Any(p => p.IsHidden) ||
+            cards.Take(5).Select(p => p.CategoryNames).Distinct().Count() != 5)
+            throw new Exception("Invalid homepage selection");
+        selections.Add(string.Join(",", cards.Select(p => p.Id)));
+    }
+    if (selections.Count < 2) throw new Exception("Homepage selection did not change");
+    Console.WriteLine("Homepage selection checks passed");
 }
 finally { temp.Delete(true); }
