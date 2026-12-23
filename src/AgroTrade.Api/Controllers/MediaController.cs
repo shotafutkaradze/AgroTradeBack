@@ -102,17 +102,46 @@ public class MediaController(AgroTradeDbContext db, UploadStorage storage, ILogg
         foreach (var i in await db.OrderItems.Where(i => items.Contains(i.Id)).ToListAsync(token))
             i.ProductImageUrl = RemoveLinks(i.ProductImageUrl);
 
-        // Commit first so a database failure cannot leave broken image links.
-        await db.SaveChangesAsync(token);
-        await transaction.CommitAsync(token);
+        // A same-directory rename checks delete access before unlinking any records.
+        var staged = new List<FileInfo>();
         var failed = new List<string>();
-        foreach (var key in keys)
+        try
         {
-            try { storage.DeleteImage(images[key].File); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            foreach (var key in keys)
             {
-                logger.LogWarning(ex, "Could not delete unused image {Key}", key);
-                failed.Add(key);
+                var file = images[key].File;
+                try
+                {
+                    await storage.StageDeletionAsync(file, token);
+                    staged.Add(file);
+                    storage.MarkLegacyImage(file);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning(ex, "Unable to stage media deletion for {Key}", key);
+                    var reason = ex is UnauthorizedAccessException ? "access" :
+                        (ex.HResult & 0xffff) is 32 or 33 ? "locked" : "storage";
+                    return StatusCode(503, new { reason, key });
+                }
+            }
+            await db.SaveChangesAsync(token);
+            await transaction.CommitAsync(token);
+            foreach (var file in staged)
+            {
+                try { System.IO.File.Delete(file.FullName + ".media-pending"); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    logger.LogWarning(ex, "Could not remove staged file {Name}", file.Name);
+                    failed.Add(Path.GetRelativePath(storage.RootPath, file.FullName).Replace('\\', '/'));
+                }
+            }
+        }
+        finally
+        {
+            foreach (var file in staged)
+            {
+                var pending = file.FullName + ".media-pending";
+                if (System.IO.File.Exists(pending)) System.IO.File.Move(pending, file.FullName);
             }
         }
         return Ok(new { deleted = keys.Count - failed.Count, failed });

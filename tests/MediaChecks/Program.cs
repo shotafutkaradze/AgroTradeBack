@@ -16,6 +16,12 @@ try
 {
     var builder = WebApplication.CreateBuilder();
     builder.Configuration["Storage:UploadsPath"] = temp.FullName;
+    builder.Environment.WebRootPath = Path.Combine(temp.FullName, "legacy-webroot");
+    var oldFolder = Path.Combine(builder.Environment.WebRootPath, "uploads", "products");
+    Directory.CreateDirectory(oldFolder);
+    var samples = args.Length == 0 ? new[] { "legacy.png" } : args.Select(p => Path.GetFileName(p)!).ToArray();
+    if (args.Length == 0) File.WriteAllText(Path.Combine(oldFolder, samples[0]), "legacy");
+    else foreach (var sample in args) File.Copy(sample, Path.Combine(oldFolder, Path.GetFileName(sample)));
     var storage = new UploadStorage(builder.Configuration, builder.Environment);
     storage.Initialize();
     var controller = new MediaController(db, storage, NullLogger<MediaController>.Instance)
@@ -41,11 +47,31 @@ try
         if (photo.GetProperty("uses").GetArrayLength() != count) throw new Exception("Incorrect usage");
         return new(key, photo.GetProperty("version").GetString()!);
     }
+    foreach (var sample in samples)
+    {
+        var key = "products/" + sample;
+        if (await controller.Delete([await Photo(key, 0)], default) is not OkObjectResult)
+            throw new Exception("Unused legacy image deletion failed");
+        storage.Initialize();
+        if (storage.Images().Any(i => i.Key == key)) throw new Exception("Legacy image was restored");
+        Console.WriteLine($"Removed unused image and verified restart: {sample}");
+    }
     var stale = await Photo(first, 3);
     db.Products.Add(new Product { Name = "two", Slug = "two", IsHidden = true, ImageUrl = "/uploads/" + first });
     await db.SaveChangesAsync();
     if (await controller.Delete([stale], default) is not ConflictResult) throw new Exception("Stale confirmation accepted");
     if (await controller.Delete([new("../a.jpg", "")], default) is not ConflictResult) throw new Exception("Unexpected path accepted");
+    if (OperatingSystem.IsWindows())
+    {
+        using (var locked = File.Open(Path.Combine(temp.FullName, unused), FileMode.Open, FileAccess.Read, FileShare.Read))
+        {
+            if (await controller.Delete([await Photo(first, 4), await Photo(unused, 0)], default)
+                is not ObjectResult { StatusCode: 503 }) throw new Exception("Locked file was not detected");
+        }
+        db.ChangeTracker.Clear();
+        await Photo(first, 4);
+        File.SetAttributes(Path.Combine(temp.FullName, first), FileAttributes.ReadOnly);
+    }
     if (await controller.Delete([await Photo(first, 4), await Photo(unused, 0)], default) is not OkObjectResult)
         throw new Exception("Delete failed");
     db.ChangeTracker.Clear();

@@ -34,6 +34,17 @@ public sealed class UploadStorage
         Directory.CreateDirectory(RootPath);
         Directory.CreateDirectory(Path.Combine(RootPath, "products"));
         Directory.CreateDirectory(Path.Combine(RootPath, "categories"));
+        foreach (var folder in new[] { "products", "categories" })
+        {
+            var directory = new DirectoryInfo(Path.Combine(RootPath, folder));
+            if (directory.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+            foreach (var pending in directory.EnumerateFiles("*.media-pending"))
+            {
+                var original = pending.FullName[..^".media-pending".Length];
+                if (!pending.Attributes.HasFlag(FileAttributes.ReparsePoint) && !File.Exists(original))
+                    File.Move(pending.FullName, original);
+            }
+        }
         var legacyPath = Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "uploads");
         if (!Directory.Exists(legacyPath)) return 0;
         var copied = 0;
@@ -104,12 +115,30 @@ public sealed class UploadStorage
         }
     }
 
-    public void DeleteImage(FileInfo file)
+    public async Task StageDeletionAsync(FileInfo file, CancellationToken token)
     {
-        // A deployed legacy copy must not be imported again at the next startup.
+        for (var attempt = 0; ; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                file.Refresh();
+                if (file.Attributes.HasFlag(FileAttributes.ReparsePoint)) throw new UnauthorizedAccessException();
+                if (OperatingSystem.IsWindows() && file.IsReadOnly) file.IsReadOnly = false;
+                File.Move(file.FullName, file.FullName + ".media-pending");
+                return;
+            }
+            catch (IOException ex) when (attempt < 3 && (ex.HResult & 0xffff) is 32 or 33)
+            {
+                await Task.Delay(100 << attempt, token);
+            }
+        }
+    }
+
+    public void MarkLegacyImage(FileInfo file)
+    {
         var legacy = Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"),
             "uploads", Path.GetRelativePath(RootPath, file.FullName));
         if (File.Exists(legacy)) File.WriteAllText(file.FullName + ".deleted", "");
-        file.Delete();
     }
 }

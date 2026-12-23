@@ -101,6 +101,11 @@ public class ProductService(IAgroTradeDbContext dbContext) : IProductService
 
         dbContext.Products.Add(product);
         await dbContext.SaveChangesAsync(cancellationToken);
+        if (product.Sku is null)
+        {
+            product.Sku = product.Id.ToString();
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
 
         return await GetByIdAsync(product.Id, cancellationToken) ?? ToDto(product);
     }
@@ -117,7 +122,7 @@ public class ProductService(IAgroTradeDbContext dbContext) : IProductService
 
         product.Name = request.Name.Trim();
         product.Slug = string.IsNullOrWhiteSpace(request.Slug) ? ToSlug(request.Name) : ToSlug(request.Slug);
-        product.Sku = ResolveSku(request);
+        product.Sku = ResolveSku(request) ?? product.Id.ToString();
         product.Price = request.Price;
         product.RegularPrice = request.RegularPrice;
         product.SalePrice = request.SalePrice;
