@@ -42,6 +42,7 @@ public sealed class UploadStorage
         {
             if (Path.GetFileName(source) == ".gitkeep") continue;
             var target = Path.Combine(RootPath, Path.GetRelativePath(legacyPath, source));
+            if (File.Exists(target + ".deleted")) continue;
             Directory.CreateDirectory(Path.GetDirectoryName(target)!);
             if (File.Exists(target))
             {
@@ -79,7 +80,36 @@ public sealed class UploadStorage
             if (File.Exists(temporary)) File.Delete(temporary);
             throw;
         }
+        return ImageUrl(request, $"{folder}/{fileName}");
+    }
+
+    public string ImageUrl(HttpRequest request, string key)
+    {
         var baseUrl = string.IsNullOrWhiteSpace(publicBaseUrl) ? $"{request.Scheme}://{request.Host}{request.PathBase}" : publicBaseUrl;
-        return $"{baseUrl}/uploads/{folder}/{fileName}";
+        return $"{baseUrl}/uploads/{key}";
+    }
+
+    public IEnumerable<(string Key, FileInfo File)> Images()
+    {
+        foreach (var folder in new[] { "products", "categories" })
+        {
+            var directory = new DirectoryInfo(Path.Combine(RootPath, folder));
+            if (!directory.Exists || directory.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+            foreach (var file in directory.EnumerateFiles())
+            {
+                if (file.Attributes.HasFlag(FileAttributes.ReparsePoint)) continue;
+                if (file.Extension.ToLowerInvariant() is ".png" or ".gif" or ".jpg" or ".jpeg" or ".webp")
+                    yield return ($"{folder}/{file.Name}", file);
+            }
+        }
+    }
+
+    public void DeleteImage(FileInfo file)
+    {
+        // A deployed legacy copy must not be imported again at the next startup.
+        var legacy = Path.Combine(environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"),
+            "uploads", Path.GetRelativePath(RootPath, file.FullName));
+        if (File.Exists(legacy)) File.WriteAllText(file.FullName + ".deleted", "");
+        file.Delete();
     }
 }

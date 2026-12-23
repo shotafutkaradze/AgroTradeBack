@@ -103,7 +103,7 @@ app.UseStaticFiles(new StaticFileOptions
     FileProvider = new PhysicalFileProvider(uploadStorage.RootPath),
     RequestPath = "/uploads"
 });
-app.UseStaticFiles();
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/uploads"), branch => branch.UseStaticFiles());
 
 app.UseRouting();
 
